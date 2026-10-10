@@ -1,0 +1,21 @@
+#!/bin/bash
+set -e
+
+RATINGS_USER=${RATINGS_USER:-ratings}
+RATINGS_PASS=${RATINGS_PASSWORD:-iloveit}
+
+mysql -u root ${MYSQL_ROOT_PASSWORD:+-p$MYSQL_ROOT_PASSWORD} <<EOF
+CREATE DATABASE IF NOT EXISTS ratings DEFAULT CHARACTER SET 'utf8';
+
+USE ratings;
+
+CREATE TABLE IF NOT EXISTS ratings (
+    sku varchar(80) NOT NULL,
+    avg_rating DECIMAL(3, 2) NOT NULL,
+    rating_count INT NOT NULL,
+    PRIMARY KEY (sku)
+) ENGINE=InnoDB;
+
+GRANT ALL ON ratings.* TO '${RATINGS_USER}'@'%' IDENTIFIED BY '${RATINGS_PASS}';
+FLUSH PRIVILEGES;
+EOF

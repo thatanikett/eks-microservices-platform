@@ -1,0 +1,7 @@
+.*.swp
+.DS_Store
+*-private.*
+vendor/
+Gopkg.lock
+target/
+services/dispatch/dispatch
