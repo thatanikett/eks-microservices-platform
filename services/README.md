@@ -21,112 +21,12 @@ This codebase is derived from the open-source sample application:
 
 ### Service Dependency Diagram
 
-```mermaid
----
-config:
-  theme: dark
-  themeVariables:
-    fontSize: 20px
-  flowchart:
-    nodeSpacing: 80
-    rankSpacing: 120
-    padding: 24
-    curve: basis
----
-flowchart TB
-    Client(["Browser / Ingress"]) -->|HTTP| Web["web<br/>Nginx + AngularJS"]
-
-    subgraph gateway["Frontend and gateway"]
-        Web
-    end
-
-    subgraph services["Microservices tier"]
-        Catalogue["catalogue<br/>Node"]
-        User["user<br/>Node"]
-        Cart["cart<br/>Node"]
-        Shipping["shipping<br/>Java Spring Boot"]
-        Ratings["ratings<br/>PHP Apache"]
-        Payment["payment<br/>Python Flask"]
-        Dispatch["dispatch<br/>Go worker"]
-    end
-
-    subgraph data["Data and messaging tier"]
-        MongoDB[("MongoDB")]
-        Redis[("Redis")]
-        MySQL[("MySQL")]
-        subgraph broker["RabbitMQ broker"]
-            Queue(["queue: orders"])
-        end
-    end
-
-    %% 1-6: web reverse proxy routing
-    Web -->|"/api/catalogue"| Catalogue
-    Web -->|"/api/user"| User
-    Web -->|"/api/cart"| Cart
-    Web -->|"/api/shipping"| Shipping
-    Web -->|"/api/ratings"| Ratings
-    Web -->|"/api/payment"| Payment
-
-    %% 7-11: service to service calls (dotted)
-    Cart -.->|"validate SKUs"| Catalogue
-    Shipping -.->|"Post shipping to cart"| Cart
-    Ratings -.->|"validate SKU"| Catalogue
-    Payment -.->|"Clear cart"| Cart
-    Payment -.->|"Verify user & record order"| User
-
-    %% 12-17: data access
-    Catalogue -->|"product catalogue"| MongoDB
-    User -->|"registered users"| MongoDB
-    User -->|"anonymous ID counter"| Redis
-    Cart -->|"active carts"| Redis
-    Shipping -->|"shipping lookup"| MySQL
-    Ratings -->|"ratings table"| MySQL
-
-    %% 18-19: message flow
-    Payment -->|publish| Queue
-    Queue -->|deliver| Dispatch
-
-    classDef gateway fill:#1e293b,stroke:#3b82f6,stroke-width:2px,color:#fff;
-    classDef service fill:#0f172a,stroke:#64748b,stroke-width:1.5px,color:#fff;
-    classDef storage fill:#1e1b4b,stroke:#8b5cf6,stroke-width:2px,color:#fff;
-    classDef queue fill:#312e81,stroke:#f59e0b,stroke-width:2px,color:#fff;
-
-    class Web gateway;
-    class Catalogue,User,Cart,Shipping,Ratings,Payment,Dispatch service;
-    class MongoDB,Redis,MySQL storage;
-    class Queue queue;
-
-    %% link styles (numbers = order of the arrows above, starting at 0)
-    linkStyle 7,8,9,10,11 stroke:#f472b6,stroke-width:3px,stroke-dasharray:2 8;
-    linkStyle 12,13,14,15,16,17 stroke:#8b5cf6,stroke-width:2px;
-    linkStyle 18,19 stroke:#f59e0b,stroke-width:3px;
-```
-
-*Grey solid: web routing,  Pink dotted: service-to-service calls,  Purple: data access,  Amber: message flow.*
-
+![Service Dependency Diagram](../docs/images/dependencyDiagram.png)
 
 ### Asynchronous Order Processing Flow
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Customer (Browser)
-    participant Payment as payment (Python)
-    participant Rabbit as RabbitMQ (Queue: 'orders')
-    participant Dispatch as dispatch (Go Worker)
 
-    User->>Payment: POST /api/payment/pay/{user} (Cart JSON)
-    Note over Payment: Validates user & charges cart
-    Payment->>Rabbit: AMQP BasicPublish to exchange 'robot-shop'<br/>(routing_key: 'orders', body: order JSON)
-    Payment-->>User: 200 OK {"orderid": "uuid"} (Immediate response)
-    
-    Note over Rabbit,Dispatch: Asynchronous Hand-off
-    Rabbit->>Dispatch: AMQP Consume message from queue 'orders'
-    Note over Dispatch: Decodes order, calculates shipping dispatch,<br/>and logs order fulfillment
+![Asynchronous Order Processing Flow](../docs/images/AsyncOrderFlow.png)
 
-```
-
-
----
 
 ## 2. Service Specification Matrix
 
