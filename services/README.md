@@ -1,5 +1,5 @@
 
-# Robot Shop Microservices
+# Robot Shop -  Ecommerce Microservices Application
 
 Stan's Robot Shop is a sample polyglot microservice application designed for cloud-native orchestration (Kubernetes / AWS EKS) and observability testing. It consists of multiple independent microservices running on diverse runtimes with dedicated data stores and an asynchronous messaging queue.
 
@@ -22,6 +22,8 @@ This codebase is derived from the open-source sample application:
 ### Service Dependency Diagram
 
 ![Service Dependency Diagram](../docs/images/dependencyDiagram.png)
+
+*Grey solid: web routing,  Pink dotted: service-to-service calls,  Purple: data access,  Amber: message flow.*
 
 ### Asynchronous Order Processing Flow
 
