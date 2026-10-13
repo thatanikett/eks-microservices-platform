@@ -30,14 +30,22 @@ t - time to run n clients
 h - target host
 "
 
-if [ ! -f ../.env ]
-then
-    echo "Please run this script from the load-gen directory"
+ENV_FILE=""
+if [ -f ../../.env ]; then
+    ENV_FILE="../../.env"
+elif [ -f ../.env ]; then
+    ENV_FILE="../.env"
+elif [ -f .env ]; then
+    ENV_FILE=".env"
+fi
+
+if [ -z "$ENV_FILE" ]; then
+    echo "Could not find .env file. Please ensure .env exists in the project root."
     exit 1
 fi
 
 # get the tag info
-eval $(egrep '[A-Z]+=' ../.env)
+eval $(egrep '[A-Z]+=' "$ENV_FILE")
 
 echo "Repo $REPO"
 echo "Tag $TAG"

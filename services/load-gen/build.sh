@@ -1,7 +1,13 @@
 #!/bin/sh
 
 # get the tag info
-eval $(egrep '[A-Z]+=' ../.env)
+if [ -f ../../.env ]; then
+    eval $(egrep '[A-Z]+=' ../../.env)
+elif [ -f ../.env ]; then
+    eval $(egrep '[A-Z]+=' ../.env)
+elif [ -f .env ]; then
+    eval $(egrep '[A-Z]+=' .env)
+fi
 
 echo "Repo $REPO"
 echo "Tag $TAG"
