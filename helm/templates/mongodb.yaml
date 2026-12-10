@@ -1,0 +1,96 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  labels:
+    {{- include "robotshop.labels" . | nindent 4 }}
+    app.kubernetes.io/name: mongodb
+spec:
+  type: ClusterIP
+  ports:
+    - name: mongo
+      port: {{ .Values.data.mongodb.service.port }}
+      targetPort: 27017
+  selector:
+    {{- include "robotshop.selectorLabels" (dict "root" . "name" "mongodb") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  labels:
+    {{- include "robotshop.labels" . | nindent 4 }}
+    app.kubernetes.io/name: mongodb
+spec:
+  serviceName: mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "robotshop.selectorLabels" (dict "root" . "name" "mongodb") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "robotshop.selectorLabels" (dict "root" . "name" "mongodb") | nindent 8 }}
+    spec:
+      containers:
+        - name: mongodb
+          image: {{ include "robotshop.image" (dict "root" . "image" .Values.data.mongodb.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          # Cap WiredTiger cache so mongod stays comfortably within its container limit
+          args:
+            - "--wiredTigerCacheSizeGB"
+            - "0.25"
+          ports:
+            - name: mongo
+              containerPort: 27017
+          resources:
+            {{- toYaml .Values.data.mongodb.resources | nindent 12 }}
+          volumeMounts:
+            - name: mongodb-data
+              mountPath: /data/db
+          startupProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - "db.adminCommand('ping')"
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 18
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 27017
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - "db.adminCommand('ping')"
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+      {{- if not .Values.data.mongodb.persistence.enabled }}
+      volumes:
+        - name: mongodb-data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.data.mongodb.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: mongodb-data
+      spec:
+        accessModes:
+          - {{ .Values.data.mongodb.persistence.accessMode | quote }}
+        {{- if .Values.data.mongodb.persistence.storageClass }}
+        storageClassName: {{ .Values.data.mongodb.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.data.mongodb.persistence.size | quote }}
+  {{- end }}

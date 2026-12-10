@@ -5,3 +5,10 @@ vendor/
 Gopkg.lock
 target/
 services/dispatch/dispatch
+
+# Terraform & local cluster credentials
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+*kubeconfig*

@@ -1,0 +1,97 @@
+{{- range $name, $svc := .Values.services }}
+{{- $hasService := true }}
+{{- if hasKey $svc "service" }}
+  {{- if hasKey $svc.service "enabled" }}
+    {{- $hasService = $svc.service.enabled }}
+  {{- end }}
+{{- else }}
+  {{- $hasService = false }}
+{{- end }}
+{{- if $hasService }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "robotshop.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  type: {{ default "ClusterIP" $svc.service.type }}
+  ports:
+    - name: http
+      port: {{ $svc.service.port }}
+      targetPort: {{ default $svc.service.port $svc.service.targetPort }}
+      {{- if and (eq (default "ClusterIP" $svc.service.type) "NodePort") $svc.service.nodePort }}
+      nodePort: {{ $svc.service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "robotshop.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  replicas: {{ default 1 $svc.replicas }}
+  selector:
+    matchLabels:
+      {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: {{ include "robotshop.image" (dict "root" $ "image" $svc.image) }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          {{- if and $hasService $svc.service.port }}
+          ports:
+            - name: http
+              containerPort: {{ default $svc.service.port $svc.service.targetPort }}
+          {{- end }}
+          {{- if $svc.env }}
+          env:
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if $svc.resources }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          {{- end }}
+          {{- if $svc.probes }}
+          {{- if $svc.probes.startup }}
+          startupProbe:
+            httpGet:
+              path: {{ default $svc.probes.path $svc.probes.startup.path }}
+              port: {{ default $svc.probes.port $svc.probes.startup.port }}
+            initialDelaySeconds: {{ default 5 $svc.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ default 5 $svc.probes.startup.periodSeconds }}
+            failureThreshold: {{ default 24 $svc.probes.startup.failureThreshold }}
+            timeoutSeconds: 3
+          {{- end }}
+          livenessProbe:
+            httpGet:
+              path: {{ default $svc.probes.path $svc.probes.livenessPath }}
+              port: {{ $svc.probes.port }}
+            initialDelaySeconds: {{ default 5 $svc.probes.initialDelaySeconds }}
+            periodSeconds: {{ default 10 $svc.probes.periodSeconds }}
+            failureThreshold: {{ default 3 $svc.probes.failureThreshold }}
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: {{ default $svc.probes.path $svc.probes.readinessPath }}
+              port: {{ $svc.probes.port }}
+            initialDelaySeconds: {{ default 5 $svc.probes.initialDelaySeconds }}
+            periodSeconds: {{ default 10 $svc.probes.periodSeconds }}
+            failureThreshold: {{ default 3 $svc.probes.failureThreshold }}
+            timeoutSeconds: 3
+          {{- end }}
+{{- end }}

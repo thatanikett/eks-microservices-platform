@@ -18,8 +18,8 @@ This document details the system architecture, service dependency graph, network
 | **`catalogue`** | Node.js 18 (Express) | `8080` | `/health` | `mongodb` | `MONGO_URL` (default: `mongodb://mongodb:27017/catalogue`) |
 | **`user`** | Node.js 18 (Express) | `8080` | `/health` | `mongodb`, `redis` | `MONGO_URL` (`.../users`), `REDIS_HOST` (default: `redis`) |
 | **`cart`** | Node.js 18 (Express) | `8080` | `/health` | `redis`, `catalogue` | `REDIS_HOST`, `CATALOGUE_HOST` |
-| **`shipping`** | Java 8 (Spring Boot 2.3) | `8080` | `/health` | `mysql`, `cart` | `DB_HOST`, `DB_USER` (`shipping`), `DB_PASSWORD` (`secret`), `CART_ENDPOINT` |
-| **`ratings`** | PHP 8.2 (Apache + Symfony) | `80` | `/_health` | `mysql`, `catalogue` | `PDO_URL`, `PDO_USER` (`ratings`), `PDO_PASSWORD` (`iloveit`), `CATALOGUE_URL`, `APP_ENV` |
+| **`shipping`** | Java 8 (Spring Boot 2.3) | `8080` | `/health` | `mysql`, `cart` | `DB_HOST`, `DB_USER` (`shipping`), `DB_PASSWORD` (`secret`), `CART_ENDPOINT` (`cart:8080`, host:port without `http://`) |
+| **`ratings`** | PHP 8.2 (Apache + Symfony) | `80` | `/_health` (DB), `/server-status` (Apache) | `mysql`, `catalogue` | `PDO_URL` (`mysql:host=mysql;dbname=ratings;charset=utf8mb4`), `PDO_USER` (`ratings`), `PDO_PASSWORD` (`iloveit`), `CATALOGUE_URL`, `APP_ENV` |
 | **`payment`** | Python 3.11 (Flask + uWSGI) | `8080` | `/health` | `rabbitmq`, `cart`, `user` | `AMQP_HOST`, `CART_HOST`, `USER_HOST`, `PAYMENT_GATEWAY` |
 | **`dispatch`** | Go 1.22 (Worker) | None | Process liveness | `rabbitmq` | `AMQP_HOST` (default: `rabbitmq`), `DISPATCH_ERROR_PERCENT` |
 | **`mongodb`** | MongoDB 5.0 | `27017` | `mongosh --eval "db.adminCommand('ping')"` | None | `MONGO_INITDB_ROOT_USERNAME`, `MONGO_INITDB_ROOT_PASSWORD` (optional) |
@@ -33,8 +33,8 @@ This document details the system architecture, service dependency graph, network
 
 | Store | Seeding Trigger | Seed Files | In-Cluster Storage Mount Path | Notes / Gotchas for Kubernetes |
 | :--- | :--- | :--- | :--- | :--- |
-| **MongoDB** | First container start with empty data directory | `services/mongo/catalogue.js`, `services/mongo/users.js` | `/data/db` | Official mongo image executes `/docker-entrypoint-initdb.d/*.js` only when `/data/db` is completely empty. PVC volume mount must target `/data/db`. |
-| **MySQL** | First container start with empty data directory | `services/mysql/scripts/10-dump.sql.gz` (~16MB compressed cities table), `services/mysql/scripts/20-ratings.sh` | `/data` | **Critical:** `services/mysql/config.sh` changes MySQL datadir in `my.cnf` from `/var/lib/mysql` to `/data`. PVC volume mount **must** target `/data`, not `/var/lib/mysql`. First boot requires ~60s to uncompress and load the SQL dump. |
+| **MongoDB** | First container start with empty data directory | `services/mongo/catalogue.js`, `services/mongo/users.js` | `/data/db` | Official mongo image executes `/docker-entrypoint-initdb.d/*.js` only when `/data/db` is completely empty. PVC volume mount must target `/data/db`. Helm caps `--wiredTigerCacheSizeGB 0.25` to stay within container limits. |
+| **MySQL** | First container start with empty data directory | `services/mysql/scripts/10-dump.sql.gz` (~16MB compressed cities table), `services/mysql/scripts/20-ratings.sh` | `/data` | **Critical:** `services/mysql/config.sh` changes MySQL datadir in `my.cnf` from `/var/lib/mysql` to `/data`. PVC volume mount **must** target `/data`, not `/var/lib/mysql`. First boot requires ~60s to uncompress and load the SQL dump. Helm passes `--innodb_buffer_pool_size=256M`, `--innodb_log_file_size=64M`, `--max_allowed_packet=64M`, `--performance_schema=OFF` to keep mysqld inside container limits. |
 | **Redis** | Ephemeral / Runtime | None (live session store) | `/data` (optional) | Stores active user shopping cart sessions. In Kubernetes, deployed as Deployment or single-replica StatefulSet. |
 | **RabbitMQ**| Ephemeral / Runtime | None (queue: `orders`) | `/var/lib/rabbitmq` | Asynchronous communication between `payment` and `dispatch`. |
 

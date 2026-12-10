@@ -10,9 +10,8 @@ Deploying a multi-service microservices application, with databases, a cache and
 
 | Item               | Value                                                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Repo name          | `eks-microservices-platform`                                                                                                                                         |
-| README title (H1)  | `# eks-microservices-platform`                                                                                                                                       |
-| README subtitle    | Deploying a stateful microservices application on AWS EKS with Kubernetes, Helm and Terraform                                                                        |
+| Repo name          | `eks-microservices-platform`                                                                                                                                      |
+| README title    | Deploying a stateful microservices application on AWS EKS with Kubernetes, Helm and Terraform                                                                        |
 | GitHub description | Stateful microservices (MongoDB, MySQL, Redis, RabbitMQ) on AWS EKS: hand-written Helm chart, Terraform infrastructure, Argo CD delivery, documented failure drills. |
 
 Workload: Robot Shop (Instana, Apache-2.0, archived). It is the workload, not the project. The project is how it is deployed and run on Kubernetes.
@@ -36,7 +35,6 @@ Workload: Robot Shop (Instana, Apache-2.0, archived). It is the workload, not th
 - SLOs, burn-rate alerts, Loki, Tempo, OpenTelemetry
 - Karpenter, service mesh
 - RDS or other managed data stores (stretch only)
-- Building every service from source
 - A production environment (`dev` only)
 
 **Done means (all true):**
@@ -73,7 +71,7 @@ Workload: Robot Shop (Instana, Apache-2.0, archived). It is the workload, not th
 | Cluster         | EKS, managed node group, x86 nodes (upstream has limited ARM support), 3 nodes across 3 AZs to start, sizes adjusted from measured requests   |
 | Packaging       | My own Helm chart for Robot Shop. Third-party add-ons via their official charts.                                                              |
 | Delivery        | GitHub Actions for CI, Argo CD for CD (pull-based GitOps)                                                                                     |
-| Images          | Hybrid: build the services that build cleanly, mirror the rest, all into private ECR. Cluster pulls only from ECR.                            |
+| Images          | Build all 10 Robot Shop images (including `web`, `mongo`, `mysql`) from modernized source Dockerfiles in `services/`; mirror only stock `redis` and `rabbitmq` images into private ECR. For Kind, load local images via `scripts/load-images-to-kind.sh`. |
 | Data tier       | In-cluster StatefulSets with EBS PVCs (MongoDB, MySQL). Redis and RabbitMQ in-cluster.                                                        |
 | Exposure        | One ALB Ingress to `web`,. HTTPS and custom domain are stretch.                                                           |
 | Monitoring      | kube-prometheus-stack, default dashboards and rules, 2 custom alerts max                                                                      |
@@ -91,8 +89,8 @@ Developer ── git push ──▶ GitHub repo (monorepo)
           ▼                                        ▼
    GitHub Actions (CI)                      Argo CD (in cluster)
    OIDC ─▶ AWS role                         polls repo, renders Helm,
-   build/mirror ─▶ scan ─▶ ECR              syncs cluster to Git
-   commits new image tag to Git ──────────▶ gitops/robotshop/chart/values-dev.yaml
+   build ─▶ scan ─▶ ECR                     syncs cluster to Git
+   commits new image tag to Git ──────────▶ helm/values-dev.yaml
                                                    │
 AWS ───────────────────────────────────────────────▼───────────────
  VPC (3 AZ): public subnets (ALB, NAT) / private subnets (nodes)
@@ -113,7 +111,7 @@ Terraform owns AWS resources and the first bootstrap of the cluster add-ons. Arg
 ```
 eks-microservices-platform/
 ├── README.md                    # front door (outline in section 13)
-├── PLAN.md                      # this file
+├── plan.md                      # this file
 ├── LICENSE                      # Apache-2.0 from upstream, kept
 ├── ATTRIBUTION.md               # upstream URL, commit hash, what was changed
 ├── Makefile                     # up / down / plan / lint / secrets / load-test / verify-destroyed
@@ -130,7 +128,6 @@ eks-microservices-platform/
 │   └── images/                  # diagrams, screenshots
 ├── services/
 │   ├── README.md                # what is upstream, what I changed
-│   ├── images.yaml              # per service: mode build|mirror, source, notes
 │   ├── docker-compose.yml       # upstream, kept as the app spec
 │   └── <cart|catalogue|user|payment|shipping|ratings|dispatch|web|mongo|mysql|load-gen>/
 ├── infra/
@@ -144,17 +141,24 @@ eks-microservices-platform/
 │   └── envs/dev/
 │       ├── cluster/             # VPC, EKS, ECR, IRSA roles (own state)
 │       └── addons/              # helm_release: ALB controller, Argo CD, root app (own state)
+├── helm/
+│   ├── README.md                # chart design, values reference, decisions
+│   ├── Chart.yaml
+│   ├── values.yaml              # defaults (Kind testing with local images)
+│   ├── values-dev.yaml          # EKS overrides: ECR image repo, tags, ALB ingress, gp3 storage
+│   └── templates/
+│       ├── _helpers.tpl
+│       ├── services.yaml
+│       ├── mongodb.yaml
+│       ├── mysql.yaml
+│       ├── redis.yaml
+│       ├── rabbitmq.yaml
+│       ├── configmap.yaml
+│       └── ingress.yaml
 ├── gitops/
 │   ├── README.md                # how Argo is wired, sync flow, how to add an app
-│   ├── bootstrap/               # root Application + child Application manifests
-│   ├── platform/                # values per add-on: metrics-server/, kube-prometheus-stack/
-│   └── robotshop/
-│       ├── README.md            # chart design, values reference, decisions
-│       └── chart/
-│           ├── Chart.yaml
-│           ├── values.yaml
-│           ├── values-dev.yaml  # image tags (CI edits this), replicas, sizes
-│           └── templates/
+│   ├── bootstrap/               # root Application + child Application manifests (App of Apps)
+│   └── platform/                # values per add-on: metrics-server/, kube-prometheus-stack/
 ├── tests/
 │   ├── load/                    # Locust config/scripts
 │   └── drills/                  # scripts: kill-pod, drain-node, bad-rollout
@@ -179,7 +183,7 @@ eks-microservices-platform/
 | `services/README.md`               | Which services are built vs mirrored and why                              | Phase 4                   |
 | `infra/README.md`                  | Apply order, prerequisites                                                | After Phase 3             |
 | `gitops/README.md`                 | Argo layout, sync flow                                                    | After Phase 7             |
-| `gitops/robotshop/README.md`       | Chart structure, values reference                                         | After Phase 2             |
+| `helm/README.md`                 | Chart structure, values reference                                         | After Phase 2             |
 | `docs/decisions/NNNN-*.md`         | ADRs                                                                      | When deciding             |
 | `docs/troubleshooting-log.md`      | Running log                                                               | Continuously              |
 | `docs/drills/*.md`                 | Drill results                                                             | Phase 11                  |
@@ -195,7 +199,7 @@ Goal: confirm Robot Shop is workable. Budget: about one day.
 2. Run it locally with `docker-compose up` per its README.
 3. Check the `robotshop` Docker Hub org: images exist, last-pushed dates.
 4. Try building 2-3 services from their Dockerfiles. Note which fail.
-5. Note the Instana agent key requirement for the `web` image's nginx tracing module (per README). Plan to mirror `web`, not build it.
+5. Note the upstream Instana agent key requirement for `web`'s nginx tracing module; we stripped that dependency in `services/web` so all 10 Robot Shop services build cleanly without commercial keys.
 6. Create a `kind` cluster and confirm you can load or pull the images.
 
 **Decision rule:** if the app is not running locally after about a day of fixing, switch to the OpenTelemetry Demo with its bundled observability left untouched. It also has PostgreSQL, Valkey and Kafka.
@@ -266,30 +270,30 @@ Learn first, template second:
 5. Diff against the upstream chart (`helm template` on the reference copy). Record differences and reasons.
 
 **Done when:** full checkout flow works on kind from my chart.
-**Write-up:** `gitops/robotshop/README.md`, ADR: own chart vs shipped chart, ADR: StatefulSets for MongoDB and MySQL.
+**Write-up:** `helm/README.md`, ADR: own chart vs shipped chart, ADR: StatefulSets for MongoDB and MySQL.
 
 ### Phase 3: Terraform foundation (tag `v0.1`)
 
-- `infra/bootstrap`: S3 bucket for state with versioning, encryption and locking (`use_lockfile`; verify your Terraform version supports it). GitHub OIDC provider and CI roles (see section 10).
+- Two roots (`infra/envs/dev/cluster/` and `infra/envs/dev/addons/`). Keep state simple (local or single pre-created S3 bucket; `infra/bootstrap/` + GitHub OIDC CI roles deferred to post-core unless automating CI).
 - `modules/vpc`: 3 AZ, public and private subnets, single NAT for dev, subnet tags for load balancers.
 - `modules/eks`: cluster IAM role, cluster, managed node group with its IAM role, OIDC provider, managed add-ons (VPC CNI, CoreDNS, kube-proxy, EBS CSI).
-- `modules/irsa`: role for a service account with a trust policy tied to namespace and service account name.
+- Inline IRSA IAM roles directly in `cluster/` or `addons/` (skip a generic `modules/irsa` wrapper).
 - `modules/ecr`: one repo per service, immutable tags, lifecycle policy.
 - Pin Terraform and provider versions. Choose a currently supported EKS version (check AWS docs when you start).
-- Compare my EKS code with the community module and note differences.
+- *Post-core polish:* compare EKS code with the community module, add `tflint` / `checkov`, and write remaining Terraform ADRs.
 
 **Done when:** `terraform apply` gives a cluster, `kubectl get nodes` shows 3 Ready nodes, `terraform destroy` removes everything cleanly.
-**Write-up:** `infra/README.md`, ADRs: managed node groups, IRSA vs Pod Identity, single NAT, state layout.
+**Write-up (context-critical now):** `infra/README.md` (apply order + outputs). Remaining Terraform ADRs deferred to Phase 13.
 
-### Phase 4: Images (build and mirror)
+### Phase 4: Images (build and push to ECR)
 
-- Fill `services/images.yaml`: for each service `mode: build` or `mode: mirror`, with source image and digest for mirrored ones.
-- First pass manual: build, tag with git SHA, push to ECR. Mirror: pull, retag, push, record digest.
-- Then automate in `images.yml` (section 10).
-- Scan with Trivy. Report findings. Document accepted risk for upstream images.
+- All 10 Robot Shop services modernized in `services/`.
+- First pass manual: build each `services/` image from its Dockerfile, tag with git SHA, push to ECR (and copy stock `redis:7-alpine` / `rabbitmq:3.12-management-alpine` into ECR).
+- Automate in `images.yml` (section 10).
+- Scan with Trivy. Report findings.
 
-**Done when:** every image the chart needs is in ECR and pinned by tag or digest.
-**Write-up:** `services/README.md`, ADR: hybrid image strategy.
+**Done when:** every image the chart needs is in ECR (all 10 app/DB images built from modernized Dockerfiles, plus `redis` and `rabbitmq`) and pinned by tag.
+**Write-up:** `services/README.md`, ADR: 100% modernized app image build strategy.
 
 ### Phase 5: Cluster add-ons
 
@@ -365,9 +369,10 @@ See section 12. Do at least three.
 
 **Write-up:** `docs/security.md` including known gaps (hardcoded credentials in upstream code, old base images, in-cluster single-replica databases).
 
-### Phase 13: Docs, demo, publishing (tag `v1.0`)
+### Phase 13: Remaining docs, polish, demo, publishing (tag `v1.0`)
 
-- Finish the README, record the demo, write the article(s), and prepare resume bullets (section 17).
+- Wind up deferred ADRs, runbooks (`bring-up.md`, `tear-down.md`, `rollback.md`, `rotate-secret.md`), `docs/cost.md`, and community-module / linter polish (`tflint`, `checkov`, `kubeconform`).
+- Finish the root `README.md`, record the demo, write the article(s), and prepare resume bullets (section 17).
 - Test `make up` from a fresh clone using only the README.
 
 ---
@@ -399,21 +404,22 @@ Skeleton of `values.yaml` (keys are my design, not upstream):
 
 ```yaml
 global:
-  registry: <account>.dkr.ecr.<region>.amazonaws.com/robotshop
+  # ECR registry host ONLY (without /robotshop, since image.repository includes robotshop/rs-*)
+  registry: <account>.dkr.ecr.<region>.amazonaws.com
   imagePullPolicy: IfNotPresent
 services:
   cart:
-    image: { name: cart, tag: "<set by CI>" }
-    port: 8080
+    image: { repository: robotshop/rs-cart, tag: "<set by CI>" }
+    service: { type: ClusterIP, port: 8080 }
     replicas: 2
-    env: { REDIS_HOST: redis }
-    probes: { path: /health }
+    env: { REDIS_HOST: redis, CATALOGUE_HOST: catalogue }
+    probes: { path: /health, port: 8080 }
     resources:
       { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 128Mi } }
     hpa: { enabled: true, min: 2, max: 5, cpu: 70 }
 data:
-  mongodb: { storage: 5Gi, storageClass: gp3 }
-  mysql: { storage: 5Gi, storageClass: gp3 }
+  mongodb: { persistence: { enabled: true, size: 5Gi, storageClass: gp3 } }
+  mysql: { persistence: { enabled: true, size: 5Gi, storageClass: gp3 } }
 ingress:
   enabled: true
   inboundCidrs: "<my-ip>/32"
@@ -456,17 +462,16 @@ ingress:
 
 **`images.yml`** (triggers: push to `main` with changes under `services/**`, and manual dispatch):
 
-1. Read `services/images.yaml` and build a matrix.
-2. `mode: build`: `docker buildx build --platform linux/amd64`, tag with git SHA.
-3. `mode: mirror`: copy the pinned source image into ECR (for example with `crane` or `skopeo`), record the digest.
-4. Trivy scan: report only for upstream images. Gate on HIGH/CRITICAL only for images I build, if my base images allow it. Record this in an ADR.
-5. Push to ECR.
-6. Bump job: edit the image tag in `gitops/robotshop/chart/values-dev.yaml` (with `yq`) and commit as a bot with `[skip ci]`. Use a `concurrency` group so two runs do not race. If branch protection blocks the push, use a PR or a deploy key and say so in an ADR.
-7. Path filters must exclude `gitops/**` so the bump commit does not retrigger the build.
+1. Build matrix over the 10 modernized `services/` images (`web`, `catalogue`, `user`, `cart`, `shipping`, `ratings`, `payment`, `dispatch`, `mongo`, `mysql`).
+2. Build with `docker buildx build --platform linux/amd64`, tag with git SHA (and mirror pinned `redis:7-alpine` / `rabbitmq:3.12-management-alpine` into ECR when base/data tags change).
+3. Trivy scan: gate on HIGH/CRITICAL for the images we build where base images allow it; report-only for pinned third-party data images (`redis`, `rabbitmq`). Record this policy in an ADR.
+4. Push to ECR.
+5. Bump job: edit the image tag in `helm/values-dev.yaml` (with `yq`) and commit as a bot with `[skip ci]`. Use a `concurrency` group so two runs do not race. If branch protection blocks the push, use a PR or a deploy key and say so in an ADR.
+6. Path filters must exclude `helm/**` and `gitops/**` so the bump commit does not retrigger the build.
 
 **`terraform-plan.yml`** (PRs touching `infra/**`): fmt check, validate, tflint, checkov, plan, upload or comment the plan.
 
-**`chart-ci.yml`** (PRs touching `gitops/**`): `helm lint`, `helm template` with `values-dev.yaml`, `kubeconform` against the target Kubernetes version.
+**`chart-ci.yml`** (PRs touching `helm/**` or `gitops/**`): `helm lint`, `helm template` with `values-dev.yaml`, `kubeconform` against the target Kubernetes version.
 
 Also: gitleaks in CI and pre-commit.
 
@@ -476,7 +481,7 @@ Also: gitleaks in CI and pre-commit.
 
 - Terraform installs Argo CD (pinned chart) and applies one root Application pointing at `gitops/bootstrap/`.
 - `gitops/bootstrap/` contains one Application manifest per child: `robotshop`, `metrics-server`, `kube-prometheus-stack`.
-- **Robot Shop Application:** source path `gitops/robotshop/chart`, value files `values.yaml` and `values-dev.yaml`, destination namespace `robotshop` with `CreateNamespace=true`, automated `prune` and `selfHeal`.
+- **Robot Shop Application:** source path `helm`, value files `values.yaml` and `values-dev.yaml`, destination namespace `robotshop` with `CreateNamespace=true`, automated `prune` and `selfHeal`.
 - **Platform apps:** use multi-source Applications (upstream chart repo plus a Git ref for values in `gitops/platform/<name>/values.yaml`). Alternative is a wrapper chart per add-on. Choose one and record it in an ADR. Check your Argo CD version supports multi-source.
 - Optional: sync-wave annotations so the data tier syncs before services. CRDs from kube-prometheus-stack may need `SkipDryRunOnMissingResource` or ordering.
 - Argo UI via `kubectl port-forward`, not exposed publicly.
@@ -534,7 +539,7 @@ How I found it (commands, logs):
 3. ALB Ingress vs NGINX
 4. StatefulSets for MongoDB and MySQL
 5. Own Helm chart vs shipped chart
-6. Hybrid image strategy (build vs mirror)
+6. 100% modernized app image build strategy (vs upstream mirroring)
 7. Multi-source Applications vs wrapper charts
 8. Terraform apply local, CI plan only
 9. In-cluster data stores vs RDS
@@ -627,13 +632,15 @@ Answer each from my own docs and drills:
 
 ## 18. Scope control
 
-| Tier    | Items                                                                                                                                                                                                                           |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Must    | Terraform VPC/EKS/ECR, EBS CSI and gp3, ALB Ingress, own Helm chart, persistent MongoDB and MySQL, hybrid images in ECR, Argo CD app-of-apps, CI to Git handoff, HPA/PDB/spread, kube-prometheus-stack defaults, 3 drills, docs |
-| Stretch | NetworkPolicies, External Secrets, HTTPS with domain and ExternalDNS, EKS upgrade drill, own-chart `lint` hooks for policy checks, RDS for MySQL                                                                                |
-| Cut     | SLOs, Loki/Tempo, OpenTelemetry, Karpenter, service mesh, building every service, production environment                                                                                                                        |
+**Execution order:** Build core Kubernetes + EKS + GitOps + Drills first; record only context-critical notes (`docs/architecture.md`, `helm/README.md`, `infra/README.md`, `docs/troubleshooting-log.md`, `docs/drills/*.md`) as you go. Wind up remaining ADRs, runbooks, articles, and demo materials in Phase 13 after the platform works.
 
-**If time runs short, cut in this order:** stretch items, then AZ-loss drill, then custom alerts, then the second and third articles.
+| Tier | Items |
+| --- | --- |
+| **Must (Core Build)** | 2-root Terraform (`cluster/` + `addons/` for VPC/EKS/ECR + inline IRSA), EBS CSI + `gp3`, ALB Ingress, own Helm chart, persistent MongoDB + MySQL, modernized app images + `redis`/`rabbitmq` in ECR, Argo CD `robotshop` + `metrics-server`, HPA/PDB/zone spread, 3 drills + evidence, troubleshooting log |
+| **Post-Core / Stretch** | `infra/bootstrap/` + GitHub OIDC CI tag-bump bot (`images.yml`), `kube-prometheus-stack` + custom alerts, `tflint`/`checkov`/`kubeconform`/pre-commit gates, community-module diff, NetworkPolicies, External Secrets, HTTPS + ExternalDNS, EKS upgrade drill, extra ADRs/runbooks/demo/articles |
+| **Cut** | SLOs, Loki/Tempo, OpenTelemetry, Karpenter, service mesh, RDS for MySQL, production environment |
+
+**If time runs short, cut in this order:** Post-Core/Stretch items, then AZ-loss drill, then extra ADRs/articles.
 
 ---
 

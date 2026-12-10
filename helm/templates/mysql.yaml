@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  labels:
+    {{- include "robotshop.labels" . | nindent 4 }}
+    app.kubernetes.io/name: mysql
+spec:
+  type: ClusterIP
+  ports:
+    - name: mysql
+      port: {{ .Values.data.mysql.service.port }}
+      targetPort: 3306
+  selector:
+    {{- include "robotshop.selectorLabels" (dict "root" . "name" "mysql") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  labels:
+    {{- include "robotshop.labels" . | nindent 4 }}
+    app.kubernetes.io/name: mysql
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "robotshop.selectorLabels" (dict "root" . "name" "mysql") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "robotshop.selectorLabels" (dict "root" . "name" "mysql") | nindent 8 }}
+    spec:
+      containers:
+        - name: mysql
+          image: {{ include "robotshop.image" (dict "root" . "image" .Values.data.mysql.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          # Lower RLIMIT_NOFILE before starting mysqld: modern containerd/Kind sets
+          # nofile to ~1B/1M, causing MySQL 5.7 to pre-allocate multi-GB buffers at
+          # startup and OOMKill within 1-2s. Also cap InnoDB/table caches for cgroups.
+          command:
+            - /bin/sh
+            - -c
+            - >-
+              ulimit -n 1024 &&
+              exec docker-entrypoint.sh mysqld
+              --innodb_buffer_pool_size=256M
+              --innodb_log_file_size=64M
+              --max_allowed_packet=64M
+              --performance_schema=OFF
+              --open_files_limit=1024
+              --table_open_cache=1024
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            {{- range $k, $v := .Values.data.mysql.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.data.mysql.resources | nindent 12 }}
+          volumeMounts:
+            # Critical architectural detail: rs-mysql-db changes datadir to /data
+            - name: mysql-data
+              mountPath: /data
+          startupProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - "-h"
+                - "localhost"
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+      {{- if not .Values.data.mysql.persistence.enabled }}
+      volumes:
+        - name: mysql-data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.data.mysql.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-data
+      spec:
+        accessModes:
+          - {{ .Values.data.mysql.persistence.accessMode | quote }}
+        {{- if .Values.data.mysql.persistence.storageClass }}
+        storageClassName: {{ .Values.data.mysql.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.data.mysql.persistence.size | quote }}
+  {{- end }}

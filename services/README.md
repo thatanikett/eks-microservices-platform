@@ -11,7 +11,7 @@ This codebase is derived from the open-source sample application:
 - **Upstream Repository:** [instana/robot-shop](https://github.com/instana/robot-shop)
 - **Original Purpose:** Built by Instana as a sandbox environment to demonstrate containerized application monitoring, distributed tracing, and APM capabilities.
 ### License & Fair Use
-- The original project is licensed under the [`Apache License 2.0`](/eks-microservices-platform/LICENSE).
+- The original project is licensed under the [`Apache License 2.0`](../LICENSE).
 - In accordance with Apache 2.0 terms, this code is freely used, reproduced, modified, and redistributed for development and architectural testing while preserving all original copyright and license notices.
 - This repository focuses on modern cloud infrastructure, Kubernetes workload architecture (Deployments, StatefulSets, Services, Ingress), Helm chart engineering, and GitOps delivery on AWS EKS—using Robot Shop as a real-world, polyglot stateful workload.
 
@@ -38,8 +38,8 @@ This codebase is derived from the open-source sample application:
 | **`catalogue`** | Node.js 18 (Express) | `8080` | `/health` | MongoDB | `MONGO_URL` (default: `mongodb://mongodb:27017/catalogue`) |
 | **`user`** | Node.js 18 (Express) | `8080` | `/health` | MongoDB, Redis | `MONGO_URL` (`.../users`), `REDIS_HOST` (default: `redis`) |
 | **`cart`** | Node.js 18 (Express) | `8080` | `/health` | Redis, Catalogue | `REDIS_HOST`, `CATALOGUE_HOST` |
-| **`shipping`** | Java 8 (Spring Boot 2.3) | `8080` | `/health` | MySQL, Cart | `DB_HOST`, `DB_USER` (`shipping`), `DB_PASSWORD` (`secret`), `CART_ENDPOINT` |
-| **`ratings`** | PHP 8.2 (Apache + Symfony) | `80` | `/_health` | MySQL, Catalogue | `PDO_URL`, `PDO_USER` (`ratings`), `PDO_PASSWORD` (`iloveit`), `CATALOGUE_URL`, `APP_ENV` |
+| **`shipping`** | Java 8 (Spring Boot 2.3) | `8080` | `/health` | MySQL, Cart | `DB_HOST`, `DB_USER` (`shipping`), `DB_PASSWORD` (`secret`), `CART_ENDPOINT` (`cart:8080`, host:port without `http://`) |
+| **`ratings`** | PHP 8.2 (Apache + Symfony) | `80` | `/_health` (DB), `/server-status` (Apache) | MySQL, Catalogue | `PDO_URL` (`mysql:host=mysql;dbname=ratings;charset=utf8mb4`), `PDO_USER` (`ratings`), `PDO_PASSWORD` (`iloveit`), `CATALOGUE_URL`, `APP_ENV` |
 | **`payment`** | Python 3.11 (Flask + uWSGI) | `8080` | `/health` | RabbitMQ, Cart, User | `AMQP_HOST`, `CART_HOST`, `USER_HOST`, `PAYMENT_GATEWAY` |
 | **`dispatch`** | Go 1.22 (Worker) | None | Process liveness | RabbitMQ | `AMQP_HOST` (default: `rabbitmq`), `DISPATCH_ERROR_PERCENT` |
 | **`mongodb`** | MongoDB 5.0 | `27017` | `mongosh ping` | None | `MONGO_INITDB_ROOT_USERNAME`, `MONGO_INITDB_ROOT_PASSWORD` (optional) |
@@ -136,6 +136,6 @@ The original upstream repository had accumulated deprecated base images, broken 
 
 ### 4. Application Logic & Bug Fixes
 
-- **Issue A1 (HTTP 500 Route Handler Exception in `user`):** Fixed handler method error in `services/user/server.js` (`res.send(500).send(e)` &rarr; `res.status(500).send(e)`).
+- **Issue A1 (HTTP 500 Route Handler Exception in `user`):** Fixed handler method errors in `services/user/server.js` (`res.send(500).send(e)` &rarr; `res.status(500).send(e)`), including `/check/:id`.
 - **Service Dependency Graph Alignments:** Corrected shipping rate injection workflow (`shipping` directly updating `cart` via HTTP POST instead of read-only lookup) and cart cleanup on checkout (`payment` issuing HTTP DELETE to `cart`).
 

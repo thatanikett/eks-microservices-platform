@@ -1,0 +1,8 @@
+apiVersion: v2
+name: robotshop
+description: Production-ready Helm chart for Robot Shop microservices platform on Kubernetes/EKS
+type: application
+version: 0.1.0
+appVersion: "2.1.0"
+maintainers:
+  - name: aniket

@@ -1,0 +1,284 @@
+# Default values for robotshop Helm chart
+global:
+  registry: ""
+  imagePullPolicy: IfNotPresent
+
+# Stateless microservices deployed through templates/services.yaml
+services:
+  web:
+    image:
+      repository: robotshop/rs-web
+      tag: "2.1.0"
+    service:
+      type: NodePort
+      port: 8080
+      nodePort: 30080
+    replicas: 1
+    env:
+      CATALOGUE_HOST: "catalogue"
+      USER_HOST: "user"
+      CART_HOST: "cart"
+      SHIPPING_HOST: "shipping"
+      PAYMENT_HOST: "payment"
+      RATINGS_HOST: "ratings"
+    probes:
+      path: /health
+      port: 8080
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  catalogue:
+    image:
+      repository: robotshop/rs-catalogue
+      tag: "2.1.0"
+    service:
+      type: ClusterIP
+      port: 8080
+    replicas: 1
+    env:
+      MONGO_URL: "mongodb://mongodb:27017/catalogue"
+    probes:
+      path: /health
+      port: 8080
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  user:
+    image:
+      repository: robotshop/rs-user
+      tag: "2.1.0"
+    service:
+      type: ClusterIP
+      port: 8080
+    replicas: 1
+    env:
+      MONGO_URL: "mongodb://mongodb:27017/users"
+      REDIS_HOST: "redis"
+    probes:
+      path: /health
+      port: 8080
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  cart:
+    image:
+      repository: robotshop/rs-cart
+      tag: "2.1.0"
+    service:
+      type: ClusterIP
+      port: 8080
+    replicas: 1
+    env:
+      REDIS_HOST: "redis"
+      CATALOGUE_HOST: "catalogue"
+    probes:
+      path: /health
+      port: 8080
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  shipping:
+    image:
+      repository: robotshop/rs-shipping
+      tag: "2.1.0"
+    service:
+      type: ClusterIP
+      port: 8080
+    replicas: 1
+    env:
+      DB_HOST: "mysql"
+      DB_USER: "shipping"
+      DB_PASSWORD: "secret"
+      # Controller.java prepends "http://" around CART_ENDPOINT
+      CART_ENDPOINT: "cart:8080"
+    probes:
+      path: /health
+      port: 8080
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      startup:
+        initialDelaySeconds: 15
+        periodSeconds: 5
+        failureThreshold: 24
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      # Dockerfile runs JVM with -Xmx768m; 1024Mi leaves headroom for metaspace/native memory
+      limits:
+        memory: 1024Mi
+
+  ratings:
+    image:
+      repository: robotshop/rs-ratings
+      tag: "2.1.0"
+    service:
+      type: ClusterIP
+      port: 80
+    replicas: 1
+    env:
+      APP_ENV: "prod"
+      PDO_URL: "mysql:host=mysql;dbname=ratings;charset=utf8mb4"
+      PDO_USER: "ratings"
+      PDO_PASSWORD: "iloveit"
+      CATALOGUE_URL: "http://catalogue:8080"
+    probes:
+      path: /_health
+      # Liveness checks Apache directly so ratings does not crash-loop while MySQL seeds
+      livenessPath: /server-status
+      readinessPath: /_health
+      port: 80
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      startup:
+        path: /server-status
+        initialDelaySeconds: 5
+        periodSeconds: 5
+        failureThreshold: 12
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  payment:
+    image:
+      repository: robotshop/rs-payment
+      tag: "2.1.0"
+    service:
+      type: ClusterIP
+      port: 8080
+    replicas: 1
+    env:
+      AMQP_HOST: "rabbitmq"
+      CART_HOST: "cart"
+      USER_HOST: "user"
+      # In-cluster HTTP 200 target so checkout succeeds without external internet dependency
+      PAYMENT_GATEWAY: "http://web:8080/health"
+    probes:
+      path: /health
+      port: 8080
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  dispatch:
+    image:
+      repository: robotshop/rs-dispatch
+      tag: "2.1.0"
+    service:
+      enabled: false
+    replicas: 1
+    env:
+      AMQP_HOST: "rabbitmq"
+      DISPATCH_ERROR_PERCENT: "0"
+    resources:
+      requests:
+        cpu: 25m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
+
+# Stateful datastores and message queues
+data:
+  mongodb:
+    image:
+      repository: robotshop/rs-mongodb
+      tag: "2.1.0"
+    service:
+      port: 27017
+    persistence:
+      enabled: true
+      storageClass: ""
+      accessMode: ReadWriteOnce
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+
+  mysql:
+    image:
+      repository: robotshop/rs-mysql-db
+      tag: "2.1.0"
+    service:
+      port: 3306
+    persistence:
+      enabled: true
+      storageClass: ""
+      accessMode: ReadWriteOnce
+      size: 1Gi
+    env:
+      MYSQL_DATABASE: "cities"
+      MYSQL_USER: "shipping"
+      MYSQL_PASSWORD: "secret"
+      RATINGS_USER: "ratings"
+      RATINGS_PASSWORD: "iloveit"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1024Mi
+
+  redis:
+    image:
+      repository: redis
+      tag: "7-alpine"
+    service:
+      port: 6379
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+  rabbitmq:
+    image:
+      repository: rabbitmq
+      tag: "3.12-management-alpine"
+    service:
+      amqpPort: 5672
+      managementPort: 15672
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 384Mi
+
+ingress:
+  enabled: false

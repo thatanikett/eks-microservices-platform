@@ -92,7 +92,7 @@ app.get('/check/:id', (req, res) => {
             }
         }).catch((e) => {
             req.log.error(e);
-            res.send(500).send(e);
+            res.status(500).send(e);
         });
     } else {
         req.log.error('database not available');

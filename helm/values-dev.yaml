@@ -1,0 +1,51 @@
+# Values override for AWS EKS dev environment
+global:
+  registry: "" # Set by CI / Terraform output, e.g. <account>.dkr.ecr.<region>.amazonaws.com (without /robotshop, which is in image.repository)
+  imagePullPolicy: IfNotPresent
+
+services:
+  web:
+    replicas: 2
+    service:
+      type: ClusterIP
+      port: 8080
+  cart:
+    replicas: 2
+  catalogue:
+    replicas: 2
+  user:
+    replicas: 2
+  shipping:
+    replicas: 2
+  ratings:
+    replicas: 2
+  payment:
+    replicas: 2
+  dispatch:
+    replicas: 1
+
+data:
+  mongodb:
+    persistence:
+      enabled: true
+      storageClass: gp3
+      size: 5Gi
+  mysql:
+    persistence:
+      enabled: true
+      storageClass: gp3
+      size: 5Gi
+
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+  hosts:
+    - host: ""
+      paths:
+        - path: /
+          pathType: Prefix
