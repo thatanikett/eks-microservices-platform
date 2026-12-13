@@ -106,6 +106,10 @@ resource "helm_release" "argocd" {
         }
       }
       configs = {
+        cm = {
+          "timeout.reconciliation"        = "60s"
+          "timeout.reconciliation.jitter" = "10s"
+        }
         params = {
           "server.insecure" = true
         }
