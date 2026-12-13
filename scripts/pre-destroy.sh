@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Delete Kubernetes objects that own AWS billable resources (ALBs and EBS volumes)
-# before running terraform destroy.
+# Delete Argo CD Applications and Kubernetes objects that own AWS billable resources
+# (ALBs and EBS volumes) before running terraform destroy.
 NAMESPACE="${1:-robotshop}"
+
+if kubectl get namespace argocd >/dev/null 2>&1; then
+  echo "==> Deleting Argo CD Applications so selfHeal does not recreate resources..."
+  kubectl delete application root -n argocd --ignore-not-found --wait=true || true
+  kubectl delete application robotshop -n argocd --ignore-not-found --wait=true || true
+fi
 
 if ! kubectl get namespace "${NAMESPACE}" >/dev/null 2>&1; then
   echo "==> Namespace ${NAMESPACE} does not exist; nothing to pre-destroy."

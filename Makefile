@@ -1,4 +1,4 @@
-.PHONY: lint cluster-init cluster-plan cluster-up addons-init addons-up push-images down verify-destroyed
+.PHONY: lint cluster-init cluster-plan cluster-up addons-init addons-up push-images gitops-up down verify-destroyed
 
 CLUSTER_DIR := infra/envs/dev/cluster
 ADDONS_DIR  := infra/envs/dev/addons
@@ -25,6 +25,10 @@ addons-up: addons-init
 
 push-images:
 	./scripts/push-images-to-ecr.sh
+
+gitops-up:
+	./scripts/create-argocd-repo-secret.sh
+	kubectl apply -f gitops/bootstrap/root-app.yaml
 
 down:
 	./scripts/pre-destroy.sh

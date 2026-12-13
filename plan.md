@@ -76,7 +76,7 @@ Workload: Robot Shop (Instana, Apache-2.0, archived). It is the workload, not th
 | Exposure        | One ALB Ingress to `web`,. HTTPS and custom domain are stretch.                                                           |
 | Monitoring      | kube-prometheus-stack, default dashboards and rules, 2 custom alerts max                                                                      |
 | Terraform apply | Run locally by me. CI runs plan only.                                                                                                         |
-| Repo            | Public monorepo (so Argo CD reads it without credentials)                                                                                     |
+| Repo            | Private monorepo (Argo CD clones via read-only SSH Deploy Key Secret) |
 
 ---
 
@@ -486,7 +486,7 @@ Also: gitleaks in CI and pre-commit.
 - Optional: sync-wave annotations so the data tier syncs before services. CRDs from kube-prometheus-stack may need `SkipDryRunOnMissingResource` or ordering.
 - Argo UI via `kubectl port-forward`, not exposed publicly.
 - Argo only uses Helm to render templates. `helm list` will not show releases and rollback is a Git revert.
-- Public repo means no Git credentials needed in the cluster.
+- Private repo uses a dedicated read-only SSH Deploy Key registered as an `argocd` Secret via `scripts/create-argocd-repo-secret.sh` (never stored in Git).
 
 ---
 
