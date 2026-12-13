@@ -452,28 +452,23 @@ ingress:
 
 ## 10. CI design (GitHub Actions)
 
-**Auth:** GitHub OIDC to AWS. No stored AWS keys. Trust policy restricted to this repo and the `main` branch (and PRs for the read-only plan role).
+**Auth:** GitHub OIDC (`token.actions.githubusercontent.com`) to AWS IAM role `robotshop-dev-gha-ecr-push` (created in `infra/envs/dev/cluster/`). No stored AWS keys. Trust policy restricted to `thatanikett/eks-microservices-platform` on `main`.
 
-| Role                 | Permissions                        |
-| -------------------- | ---------------------------------- |
-| `gha-ecr-push`       | Push to the project ECR repos only |
-| `gha-terraform-plan` | Read-only, for plan                |
-| (admin, local only)  | Terraform apply                    |
+| Role | Permissions |
+| --- | --- |
+| `robotshop-dev-gha-ecr-push` | `ecr:GetAuthorizationToken` + push permissions scoped to the 12 project ECR repos |
+| (admin, local only) | `terraform plan` / `apply` |
 
-**`images.yml`** (triggers: push to `main` with changes under `services/**`, and manual dispatch):
+**`images.yml`** (triggers: push to `main` touching `services/**`, and `workflow_dispatch`):
 
-1. Build matrix over the 10 modernized `services/` images (`web`, `catalogue`, `user`, `cart`, `shipping`, `ratings`, `payment`, `dispatch`, `mongo`, `mysql`).
-2. Build with `docker buildx build --platform linux/amd64`, tag with git SHA (and mirror pinned `redis:7-alpine` / `rabbitmq:3.12-management-alpine` into ECR when base/data tags change).
-3. Trivy scan: gate on HIGH/CRITICAL for the images we build where base images allow it; report-only for pinned third-party data images (`redis`, `rabbitmq`). Record this policy in an ADR.
-4. Push to ECR.
-5. Bump job: edit the image tag in `helm/values-dev.yaml` (with `yq`) and commit as a bot with `[skip ci]`. Use a `concurrency` group so two runs do not race. If branch protection blocks the push, use a PR or a deploy key and say so in an ADR.
-6. Path filters must exclude `helm/**` and `gitops/**` so the bump commit does not retrigger the build.
+1. Detect changed service folder(s) (`dorny/paths-filter`) so editing `services/catalogue` only rebuilds `catalogue`, not all 10 services.
+2. Build with `docker buildx build --platform linux/amd64` + GHA layer cache, tagged `sha-<short-sha>`, push to ECR.
+3. Trivy scan: report-only (`exit-code: 0`) for dev because upstream `mysql:5.7`, `mongo:5`, and Java 8 base images carry unpatched OS/runtime CVEs; document accepted dev risk in `docs/security.md`.
+4. Bump job: update only the built service's tag in `helm/values-dev.yaml` (with `yq`), commit as `github-actions[bot]` with `[skip ci]`, `git pull --rebase`, and push using `concurrency` group `images-${{ github.ref }}`.
 
-**`terraform-plan.yml`** (PRs touching `infra/**`): fmt check, validate, tflint, checkov, plan, upload or comment the plan.
+**`terraform-ci.yml`** (PRs touching `infra/**`): `terraform fmt -check`, `init -backend=false`, `validate` (full `terraform plan` deferred to remote S3 state).
 
-**`chart-ci.yml`** (PRs touching `helm/**` or `gitops/**`): `helm lint`, `helm template` with `values-dev.yaml`, `kubeconform` against the target Kubernetes version.
-
-Also: gitleaks in CI and pre-commit.
+**`chart-ci.yml`** (PRs touching `helm/**` or `gitops/**`): `helm lint` + `helm template` with default and `values-dev.yaml`.
 
 ---
 

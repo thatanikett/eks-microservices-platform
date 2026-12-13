@@ -59,3 +59,15 @@ variable "ecr_repositories" {
   ]
 }
 
+variable "github_repo" {
+  description = "GitHub repository (owner/name) trusted by the OIDC ECR push role"
+  type        = string
+  default     = "thatanikett/eks-microservices-platform"
+}
+
+variable "create_github_oidc_provider" {
+  description = "Create the GitHub Actions OIDC provider (set false if already present in this AWS account)"
+  type        = bool
+  default     = true
+}
+

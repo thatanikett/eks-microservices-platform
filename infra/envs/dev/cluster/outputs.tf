@@ -63,3 +63,8 @@ output "cloudwatch_log_group_name" {
   value       = module.eks.cloudwatch_log_group_name
 }
 
+output "gha_ecr_push_role_arn" {
+  description = "IAM role ARN for GitHub Actions OIDC ECR pushes (set as GitHub secret/variable AWS_ROLE_ARN)"
+  value       = aws_iam_role.gha_ecr_push.arn
+}
+

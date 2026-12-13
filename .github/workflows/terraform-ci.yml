@@ -1,0 +1,30 @@
+name: Terraform CI
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+
+jobs:
+  terraform-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.15"
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive infra
+
+      - name: Validate cluster root
+        run: |
+          terraform -chdir=infra/envs/dev/cluster init -backend=false
+          terraform -chdir=infra/envs/dev/cluster validate
+
+      - name: Validate addons root
+        run: |
+          terraform -chdir=infra/envs/dev/addons init -backend=false
+          terraform -chdir=infra/envs/dev/addons validate
+
