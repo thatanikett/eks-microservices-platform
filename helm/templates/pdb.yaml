@@ -1,0 +1,22 @@
+{{- range $name, $svc := .Values.services }}
+{{- $minReplicas := int (default 1 $svc.replicas) }}
+{{- if and $svc.hpa $svc.hpa.enabled }}
+  {{- $minReplicas = int (default 2 $svc.hpa.minReplicas) }}
+{{- end }}
+{{- if ge $minReplicas 2 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "robotshop.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  minAvailable: {{ default 1 ($svc.pdb).minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+{{- end }}
+{{- end }}
+

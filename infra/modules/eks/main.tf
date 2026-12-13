@@ -156,6 +156,13 @@ resource "aws_eks_addon" "vpc_cni" {
   addon_name                  = "vpc-cni"
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
+
+  # Allocate /28 IP prefixes per ENI slot so t3.medium supports up to 110 pods instead of 17
+  configuration_values = jsonencode({
+    env = {
+      ENABLE_PREFIX_DELEGATION = "true"
+    }
+  })
 }
 
 resource "aws_eks_addon" "kube_proxy" {

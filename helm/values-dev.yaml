@@ -6,38 +6,58 @@ services:
   web:
     image:
       tag: "sha-70d8ca3"
-    replicas: 2
     service:
       type: ClusterIP
       port: 8080
+    terminationGracePeriodSeconds: 30
+    preStopSleepSeconds: 15
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuTargetUtilization: 70
   cart:
     image:
       tag: "sha-3b19991"
-    replicas: 2
+    preStopSleepSeconds: 5
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuTargetUtilization: 70
   catalogue:
     image:
       tag: "sha-f514048"
-    replicas: 2
+    preStopSleepSeconds: 5
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuTargetUtilization: 70
   user:
     image:
       tag: "sha-3b19991"
     replicas: 2
+    preStopSleepSeconds: 5
   shipping:
     image:
       tag: "sha-3b19991"
     replicas: 2
+    preStopSleepSeconds: 5
   ratings:
     image:
       tag: "sha-3b19991"
     replicas: 2
+    preStopSleepSeconds: 5
   payment:
     image:
       tag: "sha-3b19991"
     replicas: 2
+    preStopSleepSeconds: 5
   dispatch:
     image:
       tag: "sha-3b19991"
-    replicas: 1
+    replicas: 2
 data:
   mongodb:
     image:
@@ -53,6 +73,16 @@ data:
       enabled: true
       storageClass: gp3
       size: 5Gi
+  redis:
+    persistence:
+      enabled: true
+      storageClass: gp3
+      size: 1Gi
+  rabbitmq:
+    persistence:
+      enabled: true
+      storageClass: gp3
+      size: 2Gi
 ingress:
   enabled: true
   className: alb
@@ -61,6 +91,7 @@ ingress:
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
     # Optional: restrict ALB HTTP access to your public IP
     # alb.ingress.kubernetes.io/inbound-cidrs: "<your-ip>/32"
   hosts:

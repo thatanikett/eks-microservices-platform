@@ -1,0 +1,30 @@
+{{- range $name, $svc := .Values.services }}
+{{- if and $svc.hpa $svc.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "robotshop.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ default 2 $svc.hpa.minReplicas }}
+  maxReplicas: {{ default 5 $svc.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ default 70 $svc.hpa.cpuTargetUtilization }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: {{ default 120 $svc.hpa.scaleDownStabilizationSeconds }}
+{{- end }}
+{{- end }}
+

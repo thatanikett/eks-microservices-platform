@@ -15,13 +15,14 @@ spec:
     {{- include "robotshop.selectorLabels" (dict "root" . "name" "redis") | nindent 4 }}
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: redis
   labels:
     {{- include "robotshop.labels" . | nindent 4 }}
     app.kubernetes.io/name: redis
 spec:
+  serviceName: redis
   replicas: 1
   selector:
     matchLabels:
@@ -35,11 +36,19 @@ spec:
         - name: redis
           image: {{ include "robotshop.image" (dict "root" . "image" .Values.data.redis.image) }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          {{- if .Values.data.redis.persistence.enabled }}
+          args:
+            - "--appendonly"
+            - "yes"
+          {{- end }}
           ports:
             - name: redis
               containerPort: 6379
           resources:
             {{- toYaml .Values.data.redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
           livenessProbe:
             exec:
               command:
@@ -56,3 +65,22 @@ spec:
             initialDelaySeconds: 3
             periodSeconds: 5
             timeoutSeconds: 3
+      {{- if not .Values.data.redis.persistence.enabled }}
+      volumes:
+        - name: redis-data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.data.redis.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        accessModes:
+          - {{ .Values.data.redis.persistence.accessMode | quote }}
+        {{- if .Values.data.redis.persistence.storageClass }}
+        storageClassName: {{ .Values.data.redis.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.data.redis.persistence.size | quote }}
+  {{- end }}

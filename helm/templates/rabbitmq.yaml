@@ -18,13 +18,14 @@ spec:
     {{- include "robotshop.selectorLabels" (dict "root" . "name" "rabbitmq") | nindent 4 }}
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: rabbitmq
   labels:
     {{- include "robotshop.labels" . | nindent 4 }}
     app.kubernetes.io/name: rabbitmq
 spec:
+  serviceName: rabbitmq
   replicas: 1
   selector:
     matchLabels:
@@ -45,6 +46,9 @@ spec:
               containerPort: 15672
           resources:
             {{- toYaml .Values.data.rabbitmq.resources | nindent 12 }}
+          volumeMounts:
+            - name: rabbitmq-data
+              mountPath: /var/lib/rabbitmq
           startupProbe:
             exec:
               command:
@@ -70,3 +74,22 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 20
             timeoutSeconds: 5
+      {{- if not .Values.data.rabbitmq.persistence.enabled }}
+      volumes:
+        - name: rabbitmq-data
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.data.rabbitmq.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: rabbitmq-data
+      spec:
+        accessModes:
+          - {{ .Values.data.rabbitmq.persistence.accessMode | quote }}
+        {{- if .Values.data.rabbitmq.persistence.storageClass }}
+        storageClassName: {{ .Values.data.rabbitmq.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.data.rabbitmq.persistence.size | quote }}
+  {{- end }}

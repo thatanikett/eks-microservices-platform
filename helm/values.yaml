@@ -259,6 +259,11 @@ data:
       tag: "7-alpine"
     service:
       port: 6379
+    persistence:
+      enabled: true
+      storageClass: ""
+      accessMode: ReadWriteOnce
+      size: 1Gi
     resources:
       requests:
         cpu: 50m
@@ -273,6 +278,11 @@ data:
     service:
       amqpPort: 5672
       managementPort: 15672
+    persistence:
+      enabled: true
+      storageClass: ""
+      accessMode: ReadWriteOnce
+      size: 1Gi
     resources:
       requests:
         cpu: 100m

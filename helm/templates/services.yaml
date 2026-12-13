@@ -37,7 +37,9 @@ metadata:
     {{- include "robotshop.labels" $ | nindent 4 }}
     app.kubernetes.io/name: {{ $name }}
 spec:
+  {{- if not (and $svc.hpa $svc.hpa.enabled) }}
   replicas: {{ default 1 $svc.replicas }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
@@ -46,10 +48,37 @@ spec:
       labels:
         {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 8 }}
     spec:
+      {{- if $svc.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ $svc.terminationGracePeriodSeconds }}
+      {{- end }}
+      {{- if or (gt (int (default 1 $svc.replicas)) 1) (and $svc.hpa $svc.hpa.enabled) }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "robotshop.selectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+      {{- end }}
       containers:
         - name: {{ $name }}
           image: {{ include "robotshop.image" (dict "root" $ "image" $svc.image) }}
           imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          {{- if $svc.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - {{ printf "sleep %d" (int $svc.preStopSleepSeconds) | quote }}
+          {{- end }}
           {{- if and $hasService $svc.service.port }}
           ports:
             - name: http

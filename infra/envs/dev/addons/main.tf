@@ -64,9 +64,26 @@ resource "helm_release" "alb_controller" {
 
   values = [
     yamlencode({
-      clusterName = local.cluster_name
-      region      = local.aws_region
-      vpcId       = local.vpc_id
+      clusterName  = local.cluster_name
+      region       = local.aws_region
+      vpcId        = local.vpc_id
+      replicaCount = 2
+      podDisruptionBudget = {
+        maxUnavailable = 1
+      }
+      topologySpreadConstraints = [
+        {
+          maxSkew           = 1
+          topologyKey       = "topology.kubernetes.io/zone"
+          whenUnsatisfiable = "ScheduleAnyway"
+          labelSelector = {
+            matchLabels = {
+              "app.kubernetes.io/name"     = "aws-load-balancer-controller"
+              "app.kubernetes.io/instance" = "aws-load-balancer-controller"
+            }
+          }
+        }
+      ]
       serviceAccount = {
         create = true
         name   = "aws-load-balancer-controller"
@@ -87,6 +104,40 @@ resource "helm_release" "metrics_server" {
   chart      = "metrics-server"
   version    = var.metrics_server_chart_version
   namespace  = "kube-system"
+
+  values = [
+    yamlencode({
+      replicas = 2
+      podDisruptionBudget = {
+        enabled      = true
+        minAvailable = 1
+      }
+      topologySpreadConstraints = [
+        {
+          maxSkew           = 1
+          topologyKey       = "topology.kubernetes.io/zone"
+          whenUnsatisfiable = "ScheduleAnyway"
+          labelSelector = {
+            matchLabels = {
+              "app.kubernetes.io/name"     = "metrics-server"
+              "app.kubernetes.io/instance" = "metrics-server"
+            }
+          }
+        },
+        {
+          maxSkew           = 1
+          topologyKey       = "kubernetes.io/hostname"
+          whenUnsatisfiable = "ScheduleAnyway"
+          labelSelector = {
+            matchLabels = {
+              "app.kubernetes.io/name"     = "metrics-server"
+              "app.kubernetes.io/instance" = "metrics-server"
+            }
+          }
+        }
+      ]
+    })
+  ]
 }
 
 # --- Argo CD (ClusterIP; accessed via kubectl port-forward) ---
