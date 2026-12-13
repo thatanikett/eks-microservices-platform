@@ -5,7 +5,7 @@ global:
 services:
   web:
     image:
-      tag: "sha-3b19991"
+      tag: "sha-70d8ca3"
     replicas: 2
     service:
       type: ClusterIP
