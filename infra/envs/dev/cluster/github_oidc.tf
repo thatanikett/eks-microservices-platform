@@ -18,7 +18,9 @@ data "aws_iam_openid_connect_provider" "existing_github" {
 }
 
 locals {
-  github_oidc_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.existing_github[0].arn
+  github_oidc_arn  = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.existing_github[0].arn
+  github_owner     = split("/", var.github_repo)[0]
+  github_repo_name = split("/", var.github_repo)[1]
 }
 
 data "aws_iam_policy_document" "gha_ecr_assume" {
@@ -33,10 +35,14 @@ data "aws_iam_policy_document" "gha_ecr_assume" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
+    # Support both legacy (owner/repo) and GitHub's immutable ID format (owner@id/repo@id)
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values = [
+        "repo:${var.github_repo}:ref:refs/heads/main",
+        "repo:${local.github_owner}@*/${local.github_repo_name}@*:ref:refs/heads/main",
+      ]
     }
   }
 }

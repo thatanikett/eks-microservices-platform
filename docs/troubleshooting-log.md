@@ -2,6 +2,13 @@
 
 Running record of incidents, root causes, and fixes encountered while building and testing the platform.
 
+### 2026-12-13 GitHub Actions OIDC `AssumeRoleWithWebIdentity` failure (`sub` immutable ID format)
+
+- **Symptom:** `aws-actions/configure-aws-credentials@v4` failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity` even though `AWS_ROLE_ARN`, `aud=sts.amazonaws.com`, and `id-token: write` were configured.
+- **Cause:** GitHub minted the OIDC `sub` claim using its newer immutable numeric ID format (`repo:thatanikett@183721066/eks-microservices-platform@1412814958:ref:refs/heads/main`), which did not match `StringEquals` on `repo:thatanikett/eks-microservices-platform:ref:refs/heads/main`.
+- **Fix:** Updated `infra/envs/dev/cluster/github_oidc.tf` to use `StringLike` matching both `repo:<owner>/<repo>:ref:refs/heads/main` and `repo:<owner>@*/<repo>@*:ref:refs/heads/main`.
+- **How I found it:** Decoded non-secret `iss`/`aud`/`sub` claims from `$ACTIONS_ID_TOKEN_REQUEST_URL` inside the workflow job.
+
 ### 2026-10-13 Kind startup memory overload and recurring host freeze
 
 - **Symptom:** Laptop became unresponsive and crashed 10–15 seconds after OS boot whenever the `robotshop` Kind cluster existed.
