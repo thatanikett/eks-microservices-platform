@@ -33,11 +33,24 @@ declare -A BUILD_MAP=(
   ["web"]="robotshop/rs-web"
 )
 
+HAS_BUILDX=false
+if docker buildx version >/dev/null 2>&1; then
+  HAS_BUILDX=true
+elif [[ "$(uname -m)" != "x86_64" ]]; then
+  echo "ERROR: docker buildx is required to build linux/amd64 images on $(uname -m)." >&2
+  exit 1
+fi
+
 for svc in "${!BUILD_MAP[@]}"; do
   repo="${BUILD_MAP[$svc]}"
   target="${REGISTRY}/${repo}:${TAG}"
   echo "--> Building & pushing ${target} from services/${svc}..."
-  docker buildx build --platform linux/amd64 --push -t "${target}" "${ROOT_DIR}/services/${svc}"
+  if [[ "${HAS_BUILDX}" == "true" ]]; then
+    docker buildx build --platform linux/amd64 --push -t "${target}" "${ROOT_DIR}/services/${svc}"
+  else
+    docker build -t "${target}" "${ROOT_DIR}/services/${svc}"
+    docker push "${target}"
+  fi
 done
 
 # Mirror stock data images into ECR with immutable tags matching helm/values.yaml

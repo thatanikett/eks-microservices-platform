@@ -1,36 +1,56 @@
 # Values override for AWS EKS dev environment
 global:
-  registry: "" # Set by CI / Terraform output, e.g. <account>.dkr.ecr.<region>.amazonaws.com (without /robotshop, which is in image.repository)
+  registry: "621176505919.dkr.ecr.us-east-1.amazonaws.com"
   imagePullPolicy: IfNotPresent
 
 services:
   web:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
     service:
       type: ClusterIP
       port: 8080
   cart:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
   catalogue:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
   user:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
   shipping:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
   ratings:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
   payment:
+    image:
+      tag: "sha-3b19991"
     replicas: 2
   dispatch:
+    image:
+      tag: "sha-3b19991"
     replicas: 1
 
 data:
   mongodb:
+    image:
+      tag: "sha-3b19991"
     persistence:
       enabled: true
       storageClass: gp3
       size: 5Gi
   mysql:
+    image:
+      tag: "sha-3b19991"
     persistence:
       enabled: true
       storageClass: gp3
@@ -44,6 +64,8 @@ ingress:
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/healthcheck-path: /health
+    # Optional: restrict ALB HTTP access to your public IP
+    # alb.ingress.kubernetes.io/inbound-cidrs: "<your-ip>/32"
   hosts:
     - host: ""
       paths:
