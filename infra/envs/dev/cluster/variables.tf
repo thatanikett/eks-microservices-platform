@@ -37,7 +37,7 @@ variable "node_instance_types" {
 variable "node_desired_size" {
   description = "Desired worker node count across 3 AZs"
   type        = number
-  default     = 3
+  default     = 4
 }
 
 variable "ecr_repositories" {

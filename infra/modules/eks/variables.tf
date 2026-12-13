@@ -47,7 +47,7 @@ variable "node_disk_size" {
 variable "node_desired_size" {
   description = "Desired number of worker nodes"
   type        = number
-  default     = 3
+  default     = 4
 }
 
 variable "node_min_size" {

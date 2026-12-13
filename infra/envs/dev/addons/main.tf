@@ -151,9 +151,51 @@ resource "helm_release" "argocd" {
 
   values = [
     yamlencode({
+      controller = {
+        resources = {
+          requests = {
+            cpu    = "100m"
+            memory = "384Mi"
+          }
+          limits = {
+            memory = "640Mi"
+          }
+        }
+      }
+      repoServer = {
+        resources = {
+          requests = {
+            cpu    = "50m"
+            memory = "128Mi"
+          }
+          limits = {
+            memory = "256Mi"
+          }
+        }
+      }
       server = {
         service = {
           type = "ClusterIP"
+        }
+        resources = {
+          requests = {
+            cpu    = "25m"
+            memory = "64Mi"
+          }
+          limits = {
+            memory = "128Mi"
+          }
+        }
+      }
+      redis = {
+        resources = {
+          requests = {
+            cpu    = "25m"
+            memory = "64Mi"
+          }
+          limits = {
+            memory = "128Mi"
+          }
         }
       }
       configs = {
