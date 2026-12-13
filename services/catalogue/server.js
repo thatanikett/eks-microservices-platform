@@ -57,6 +57,7 @@ app.use(bodyParser.json());
 
 app.get('/health', (req, res) => {
     var stat = {
+        version: 'v2',
         app: 'OK',
         mongo: mongoConnected
     };
